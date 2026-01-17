@@ -5,6 +5,9 @@ import { AppService } from './app.service';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
+import { RolesModule } from './roles/roles.module';
+import { UsersModule } from './users/users.module';
+
 @Module({
   // imports dùng để kết nối từ NestJS với PostgreSQL
   imports: [
@@ -28,9 +31,12 @@ import { TypeOrmModule } from '@nestjs/typeorm';
         // true: TypeORM tự tạo/đổi bảng theo entity mỗi lần chạy app
         // false: không tự tạo, bạn dùng migration
         // Production: phải false + migration
-        synchronize: true, // CHỈ DEV/HỌC
+        synchronize: false, // CHỈ DEV/HỌC
+        migrationsRun: false,
       }),
     }),
+    RolesModule,
+    UsersModule,
   ],
   controllers: [AppController],
   providers: [AppService],
