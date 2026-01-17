@@ -1,0 +1,38 @@
+import { Module } from '@nestjs/common';
+import { AppController } from './app.controller';
+import { AppService } from './app.service';
+
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { TypeOrmModule } from '@nestjs/typeorm';
+
+@Module({
+  // imports dùng để kết nối từ NestJS với PostgreSQL
+  imports: [
+    // để mọi module đều dùng được ConfigService
+    ConfigModule.forRoot({ isGlobal: true }),
+
+    //“Async” vì nó đợi ConfigService đọc xong .env
+    TypeOrmModule.forRootAsync({
+      //Bảo NestJS: “hãy đưa ConfigService vào useFactory cho tôi”
+      inject: [ConfigService],
+      //Đây là hàm tạo cấu hình DB. TypeORM sẽ dùng object trả về để connect.
+      useFactory: (cfg: ConfigService) => ({
+        type: 'postgres',
+        host: cfg.get<string>('DB_HOST'),
+        port: Number(cfg.get<string>('DB_PORT')),
+        username: cfg.get<string>('DB_USER'),
+        password: cfg.get<string>('DB_PASS'),
+        database: cfg.get<string>('DB_NAME'),
+        // Khi sau này bạn tạo entity Listing, User, … thì TypeORM tự “nhìn thấy” mà không cần liệt kê thủ công.
+        autoLoadEntities: true,
+        // true: TypeORM tự tạo/đổi bảng theo entity mỗi lần chạy app
+        // false: không tự tạo, bạn dùng migration
+        // Production: phải false + migration
+        synchronize: true, // CHỈ DEV/HỌC
+      }),
+    }),
+  ],
+  controllers: [AppController],
+  providers: [AppService],
+})
+export class AppModule {}
