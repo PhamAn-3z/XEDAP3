@@ -6,7 +6,8 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { RolesModule } from './roles/roles.module';
-import { UsersModule } from './users/users.module';
+
+import { UsersModule } from './modules/identities/users.module';
 
 @Module({
   // imports dùng để kết nối từ NestJS với PostgreSQL
@@ -36,6 +37,7 @@ import { UsersModule } from './users/users.module';
       }),
     }),
     RolesModule,
+  
     UsersModule,
   ],
   controllers: [AppController],
