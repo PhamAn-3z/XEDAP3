@@ -5,14 +5,17 @@ import { AppService } from './app.service';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
-import { RolesModule } from './roles/roles.module';
+import { AuthModule } from './modules/auth/auth.module';
 
-import { UsersModule } from './modules/identities/users.module';
 
+import { User } from './modules/users/entities/user.entity';
+import { Role } from './modules/users/entities/role.entity';
+import { UserProfile } from './modules/users/entities/user-profile.entity';
 @Module({
   // imports dùng để kết nối từ NestJS với PostgreSQL
   imports: [
     // để mọi module đều dùng được ConfigService
+    TypeOrmModule.forFeature([User, Role, UserProfile]),
     ConfigModule.forRoot({ isGlobal: true }),
 
     //“Async” vì nó đợi ConfigService đọc xong .env
@@ -36,9 +39,7 @@ import { UsersModule } from './modules/identities/users.module';
         migrationsRun: false,
       }),
     }),
-    RolesModule,
-  
-    UsersModule,
+    AuthModule,
   ],
   controllers: [AppController],
   providers: [AppService],
