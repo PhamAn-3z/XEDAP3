@@ -1,4 +1,147 @@
-import { Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { JwtService } from '@nestjs/jwt';
+import { Repository } from 'typeorm';
+import { ConfigService } from '@nestjs/config';
+
+import { User } from '../users/entities/user.entity';
+import { Role } from '../users/entities/role.entity';
+import { LoginDto } from './dto/login.dto';
+import { RegisterDto } from './dto/register.dto';
+import { compareHash, hashValue } from '../common/utils/hash.util';
 
 @Injectable()
-export class AuthService {}
+export class AuthService {
+  constructor(
+    @InjectRepository(User) private readonly usersRepo: Repository<User>,
+    @InjectRepository(Role) private readonly rolesRepo: Repository<Role>,
+    private readonly jwt: JwtService,
+    private readonly config: ConfigService,
+  ) {}
+
+  // 1) REGISTER
+  async register(dto: RegisterDto) {
+    // Check email đã tồn tại chưa
+    const exists = await this.usersRepo.findOne({
+      where: { email: dto.email },
+    });
+    if (exists) throw new BadRequestException('Email already exists');
+
+    // Lấy role USER
+    const userRole = await this.rolesRepo.findOne({ where: { code: 'USER' } });
+    if (!userRole) throw new BadRequestException('Role USER not found');
+
+    // Hash mật khẩu
+    const passwordHash = await hashValue(dto.password);
+
+    // Tạo user và save
+    const user = this.usersRepo.create({
+      email: dto.email,
+      passwordHash,
+      fullName: dto.fullName,
+      role: userRole,
+      isActive: true,
+      emailVerified: false,
+    });
+
+    await this.usersRepo.save(user);
+
+    return { id: user.id, email: user.email };
+  }
+
+  // helper: sign tokens
+  private signAccessToken(user: User) {
+    const payload = {
+      sub: user.id,
+      role: user.role.code,
+      email: user.email,
+      v: user.tokenVersion,
+    };
+
+    return this.jwt.sign(payload, {
+      secret: this.config.get('JWT_ACCESS_SECRET'),
+      expiresIn: this.config.get('JWT_ACCESS_EXPIRES_IN') || '15m',
+    });
+  }
+
+  private signRefreshToken(user: User) {
+    const payload = { sub: user.id, v: user.tokenVersion };
+
+    return this.jwt.sign(payload, {
+      secret: this.config.get('JWT_REFRESH_SECRET'),
+      expiresIn: this.config.get('JWT_REFRESH_EXPIRES_IN') || '7d',
+    });
+  }
+
+  // 2) LOGIN
+  async login(dto: LoginDto) {
+    const user = await this.usersRepo.findOne({
+      where: { email: dto.email },
+      relations: { role: true },
+    });
+
+    if (!user) throw new UnauthorizedException('Invalid email/password');
+    if (!user.isActive) throw new UnauthorizedException('User is inactive');
+
+    const ok = await compareHash(dto.password, user.passwordHash);
+    if (!ok) throw new UnauthorizedException('Invalid email/password');
+
+    const accessToken = this.signAccessToken(user);
+    const refreshToken = this.signRefreshToken(user);
+
+    // lưu hash refresh token
+    user.refreshTokenHash = await hashValue(refreshToken);
+    await this.usersRepo.save(user);
+
+    return { accessToken, refreshToken };
+  }
+
+  // 3) REFRESH
+  async refresh(refreshToken: string) {
+    try {
+      const payload = this.jwt.verify(refreshToken, {
+        secret: this.config.get('JWT_REFRESH_SECRET'),
+      });
+
+      const user = await this.usersRepo.findOne({
+        where: { id: payload.sub },
+        relations: { role: true },
+      });
+      if (!user) throw new UnauthorizedException('User not found');
+      if (!user.refreshTokenHash)
+        throw new UnauthorizedException('No refresh token stored');
+
+      // check tokenVersion
+      if (payload.v !== user.tokenVersion)
+        throw new UnauthorizedException('Token version mismatch');
+
+      const ok = await compareHash(refreshToken, user.refreshTokenHash);
+      if (!ok) throw new UnauthorizedException('Invalid refresh token');
+
+      // rotate refresh token (khuyến nghị)
+      const newAccess = this.signAccessToken(user);
+      const newRefresh = this.signRefreshToken(user);
+
+      user.refreshTokenHash = await hashValue(newRefresh);
+      await this.usersRepo.save(user);
+
+      return { accessToken: newAccess, refreshToken: newRefresh };
+    } catch {
+      throw new UnauthorizedException('Refresh token invalid/expired');
+    }
+  }
+
+  // 4) LOGOUT (revoke refresh)
+  async logout(userId: string) {
+    const user = await this.usersRepo.findOne({ where: { id: userId } });
+    if (!user) return { ok: true };
+
+    user.refreshTokenHash = null;
+    await this.usersRepo.save(user);
+    return { ok: true };
+  }
+}

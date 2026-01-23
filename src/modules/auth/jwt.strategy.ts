@@ -23,7 +23,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (!secret) throw new Error('JWT_ACCESS_SECRET is missing');
 
     console.log('JWT_ACCESS_SECRET:', config.get('JWT_ACCESS_SECRET'));
-    
+
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       secretOrKey: secret,
@@ -31,14 +31,18 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: AccessPayload) {
+    // Check payload có sub
     if (!payload?.sub) throw new UnauthorizedException('Invalid token');
 
+    // Lấy user thật từ DB
     const user = await this.usersRepo.findOne({
       where: { id: payload.sub },
       relations: { role: true },
     });
     if (!user) throw new UnauthorizedException('User not found');
+    // Check active
     if (!user.isActive) throw new UnauthorizedException('User is inactive');
+    // Check tokenVersion để “revoke” token cũ
     if (user.tokenVersion !== payload.v)
       throw new UnauthorizedException('Token version mismatch');
 
@@ -48,5 +52,6 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       email: user.email,
       role: user.role.code,
     };
+    // Nó chỉ trả kết quả cho Passport.
   }
 }
