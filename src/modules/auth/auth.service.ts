@@ -79,6 +79,7 @@ export class AuthService {
 
   // 2) LOGIN
   async login(dto: LoginDto) {
+    // Tìm user theo email (kèm role)
     const user = await this.usersRepo.findOne({
       where: { email: dto.email },
       relations: { role: true },
@@ -87,13 +88,15 @@ export class AuthService {
     if (!user) throw new UnauthorizedException('Invalid email/password');
     if (!user.isActive) throw new UnauthorizedException('User is inactive');
 
+    // So sánh password
     const ok = await compareHash(dto.password, user.passwordHash);
     if (!ok) throw new UnauthorizedException('Invalid email/password');
 
+    // Nếu đúng, Tạo accessToken, Tạo refreshToken
     const accessToken = this.signAccessToken(user);
     const refreshToken = this.signRefreshToken(user);
 
-    // lưu hash refresh token
+    // Lưu refreshTokenHash vào DB
     user.refreshTokenHash = await hashValue(refreshToken);
     await this.usersRepo.save(user);
 
@@ -101,17 +104,21 @@ export class AuthService {
   }
 
   // 3) REFRESH
+  // Bước này không hiểu lắm nên bây giờ bỏ qua
   async refresh(refreshToken: string) {
     try {
+      // verify refresh token bằng secret refresh
       const payload = this.jwt.verify(refreshToken, {
         secret: this.config.get('JWT_REFRESH_SECRET'),
       });
 
+      // tìm user theo payload.sub
       const user = await this.usersRepo.findOne({
         where: { id: payload.sub },
         relations: { role: true },
       });
       if (!user) throw new UnauthorizedException('User not found');
+      // bắt buộc user có refreshTokenHash trong DB
       if (!user.refreshTokenHash)
         throw new UnauthorizedException('No refresh token stored');
 
@@ -119,13 +126,17 @@ export class AuthService {
       if (payload.v !== user.tokenVersion)
         throw new UnauthorizedException('Token version mismatch');
 
+      // so sánh refresh token với hash đã lưu
       const ok = await compareHash(refreshToken, user.refreshTokenHash);
       if (!ok) throw new UnauthorizedException('Invalid refresh token');
 
       // rotate refresh token (khuyến nghị)
+      // phát hành newAccess + newRefresh
       const newAccess = this.signAccessToken(user);
       const newRefresh = this.signRefreshToken(user);
 
+      // lưu lại hash của newRefresh
+      // refresh cũ thành “đồ bỏ”
       user.refreshTokenHash = await hashValue(newRefresh);
       await this.usersRepo.save(user);
 
@@ -136,12 +147,26 @@ export class AuthService {
   }
 
   // 4) LOGOUT (revoke refresh)
+  // Đây cũng là thứ mình chưa hiểu
+  // Logout này có nhược điểm là khi vừa logout thì không refresh được
   async logout(userId: string) {
     const user = await this.usersRepo.findOne({ where: { id: userId } });
     if (!user) return { ok: true };
 
     user.refreshTokenHash = null;
     await this.usersRepo.save(user);
+    return { ok: true };
+  }
+
+  // Logout này mạnh hơn
+  async logoutAll(userId: string) {
+    const user = await this.usersRepo.findOne({ where: { id: userId } });
+    if (!user) return { ok: true };
+
+    user.refreshTokenHash = null;
+    user.tokenVersion += 1;
+    await this.usersRepo.save(user);
+
     return { ok: true };
   }
 }
