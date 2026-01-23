@@ -7,6 +7,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { JwtService } from '@nestjs/jwt';
 import { Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
+import { randomUUID } from 'crypto';
 
 import { User } from '../users/entities/user.entity';
 import { Role } from '../users/entities/role.entity';
@@ -32,8 +33,8 @@ export class AuthService {
     if (exists) throw new BadRequestException('Email already exists');
 
     // Lấy role USER
-    const userRole = await this.rolesRepo.findOne({ where: { code: 'USER' } });
-    if (!userRole) throw new BadRequestException('Role USER not found');
+    const buyerRole = await this.rolesRepo.findOne({ where: { code: 'BUYER' } });
+    if (!buyerRole) throw new BadRequestException('Role USER not found');
 
     // Hash mật khẩu
     const passwordHash = await hashValue(dto.password);
@@ -43,7 +44,7 @@ export class AuthService {
       email: dto.email,
       passwordHash,
       fullName: dto.fullName,
-      role: userRole,
+      role: buyerRole,
       isActive: true,
       emailVerified: false,
     });
@@ -74,6 +75,7 @@ export class AuthService {
     return this.jwt.sign(payload, {
       secret: this.config.get('JWT_REFRESH_SECRET'),
       expiresIn: this.config.get('JWT_REFRESH_EXPIRES_IN') || '7d',
+      jwtid: randomUUID(), // Để sau khi refresh thì refresh cũ không thể dùng được.
     });
   }
 
