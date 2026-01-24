@@ -33,7 +33,9 @@ export class AuthService {
     if (exists) throw new BadRequestException('Email already exists');
 
     // Lấy role USER
-    const buyerRole = await this.rolesRepo.findOne({ where: { code: 'BUYER' } });
+    const buyerRole = await this.rolesRepo.findOne({
+      where: { code: 'BUYER' },
+    });
     if (!buyerRole) throw new BadRequestException('Role USER not found');
 
     // Hash mật khẩu
@@ -75,7 +77,9 @@ export class AuthService {
     return this.jwt.sign(payload, {
       secret: this.config.get('JWT_REFRESH_SECRET'),
       expiresIn: this.config.get('JWT_REFRESH_EXPIRES_IN') || '7d',
-      jwtid: randomUUID(), // Để sau khi refresh thì refresh cũ không thể dùng được.
+      // Để sau khi refresh thì refresh cũ không thể dùng được.
+      // Mặc dù jwtid vô dụng vì refresh vẫn đang bị lỗi
+      jwtid: randomUUID(),
     });
   }
 
