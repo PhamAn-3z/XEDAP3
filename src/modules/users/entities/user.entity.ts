@@ -39,13 +39,13 @@ export class User {
   passwordHash: string;
 
   @Column({ type: 'varchar', length: 150, name: 'full_name', nullable: true })
-  fullName?: string;
+  fullName: string | null;
 
   @Column({ type: 'varchar', length: 30, nullable: true })
-  phone?: string;
+  phone: string | null;
 
   @Column({ type: 'text', name: 'avatar_url', nullable: true })
-  avatarUrl?: string;
+  avatarUrl: string | null;
 
   @Column({
     type: 'boolean',
@@ -66,16 +66,12 @@ export class User {
   @CreateDateColumn({
     type: 'timestamptz',
     name: 'created_at',
-    nullable: false,
-    default: () => 'now()',
   })
   createdAt: Date;
 
   @UpdateDateColumn({
     type: 'timestamptz',
     name: 'updated_at',
-    nullable: false,
-    default: () => 'now()',
   })
   updatedAt: Date;
 

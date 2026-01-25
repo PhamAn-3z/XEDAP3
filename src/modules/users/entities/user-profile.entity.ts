@@ -18,13 +18,13 @@ export class UserProfile {
   user: User;
 
   @Column({ type: 'text', nullable: true })
-  bio?: string;
+  bio: string | null;
 
   @Column({ type: 'date', nullable: true })
-  birthday?: string;
+  birthday: string | null;
 
   @Column({ type: 'varchar', length: 20, nullable: true })
-  gender?: string;
+  gender: string | null;
 
   @Column({
     type: 'numeric',
